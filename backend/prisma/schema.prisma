@@ -1,0 +1,109 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TriggerType {
+  BID_RECEIVED
+  ANY_RANK_CHANGE
+  L1_CHANGE
+
+  @@map("trigger_type")
+}
+
+enum AuctionStatus {
+  SCHEDULED
+  ACTIVE
+  CLOSED
+  FORCE_CLOSED
+
+  @@map("auction_status")
+}
+
+enum ActivityType {
+  BID_SUBMITTED
+  TIME_EXTENDED
+  AUCTION_STARTED
+  AUCTION_CLOSED
+  AUCTION_FORCE_CLOSED
+
+  @@map("activity_type")
+}
+
+model Supplier {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String        @unique
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  bids      Bid[]
+  logs      ActivityLog[]
+
+  @@map("suppliers")
+}
+
+model Rfq {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  referenceId      String        @unique @map("reference_id")
+  name             String
+  pickupDate       DateTime      @map("pickup_date") @db.Date
+  bidStartAt       DateTime      @map("bid_start_at") @db.Timestamptz(3)
+  bidCloseAt       DateTime      @map("bid_close_at") @db.Timestamptz(3)
+  currentCloseAt   DateTime      @map("current_close_at") @db.Timestamptz(3)
+  forcedCloseAt    DateTime      @map("forced_close_at") @db.Timestamptz(3)
+  triggerWindowMin Int           @map("trigger_window_min")
+  extensionMin     Int           @map("extension_min")
+  triggerType      TriggerType   @map("trigger_type")
+  status           AuctionStatus @default(SCHEDULED)
+  extensionCount   Int           @default(0) @map("extension_count")
+  closedAt         DateTime?     @map("closed_at") @db.Timestamptz(3)
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  bids             Bid[]
+  logs             ActivityLog[]
+
+  @@index([status, currentCloseAt])
+  @@map("rfqs")
+}
+
+model Bid {
+  id                 String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rfqId              String        @map("rfq_id") @db.Uuid
+  supplierId         String        @map("supplier_id") @db.Uuid
+  carrierName        String        @map("carrier_name")
+  freightCharges     Decimal       @map("freight_charges") @db.Decimal(12, 2)
+  originCharges      Decimal       @map("origin_charges") @db.Decimal(12, 2)
+  destinationCharges Decimal       @map("destination_charges") @db.Decimal(12, 2)
+  totalAmount        Decimal       @map("total_amount") @db.Decimal(12, 2)
+  transitTimeDays    Int           @map("transit_time_days")
+  quoteValidUntil    DateTime      @map("quote_valid_until") @db.Date
+  createdAt          DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  rfq                Rfq           @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplier           Supplier      @relation(fields: [supplierId], references: [id])
+  logs               ActivityLog[]
+
+  @@index([rfqId, supplierId, createdAt(sort: Desc)])
+  @@index([rfqId, totalAmount])
+  @@map("bids")
+}
+
+model ActivityLog {
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  rfqId      String       @map("rfq_id") @db.Uuid
+  type       ActivityType
+  supplierId String?      @map("supplier_id") @db.Uuid
+  bidId      String?      @map("bid_id") @db.Uuid
+  oldCloseAt DateTime?    @map("old_close_at") @db.Timestamptz(3)
+  newCloseAt DateTime?    @map("new_close_at") @db.Timestamptz(3)
+  reason     String
+  metadata   Json?
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  rfq        Rfq          @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplier   Supplier?    @relation(fields: [supplierId], references: [id])
+  bid        Bid?         @relation(fields: [bidId], references: [id], onDelete: SetNull)
+
+  @@index([rfqId, createdAt])
+  @@map("activity_logs")
+}

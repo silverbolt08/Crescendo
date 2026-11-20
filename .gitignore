@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.log
+coverage/
+.vite/
+
+# Not part of the submission
+/[[]Assignment[]]*.pdf
+.claude/
